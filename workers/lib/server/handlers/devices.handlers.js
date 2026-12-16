@@ -7,7 +7,8 @@ const {
   WORKER_TAGS,
   WORKER_TYPES,
   CONTAINER_LIST_FIELDS,
-  CABINET_DEVICE_FIELDS
+  CABINET_DEVICE_FIELDS,
+  CABINET_LIST_FIELDS
 } = require('../../constants')
 const { parseJsonQueryParam, flattenRpcResults, escapeRegex } = require('../../utils')
 const { assertSafeMongoQuery, buildSearchQuery, sortItems } = require('../lib/queryUtils')
@@ -109,7 +110,8 @@ async function getContainers (ctx, req) {
 
   const results = await ctx.dataProxy.requestDataAllPages(RPC_METHODS.LIST_THINGS, {
     query: { tags: { $in: [WORKER_TAGS.CONTAINER] } },
-    fields: buildContainerProjection(params)
+    fields: buildContainerProjection(params),
+    status: 1
   })
 
   const items = flattenRpcResults(results)
@@ -118,12 +120,19 @@ async function getContainers (ctx, req) {
   return { containers, total }
 }
 
+function buildCabinetListProjection (filter) {
+  const projection = { ...CABINET_LIST_FIELDS }
+  for (const path of collectFilterPaths(filter)) projection[path] = 1
+  return projection
+}
+
 async function getCabinets (ctx, req) {
   const { filter, sort, search, offset, limit } = parseListQuery(req)
 
   const results = await ctx.dataProxy.requestDataAllPages(RPC_METHODS.LIST_THINGS, {
     query: CABINET_TAGS_QUERY,
-    fields: CABINET_DEVICE_FIELDS
+    fields: buildCabinetListProjection(filter),
+    status: 1
   })
 
   let devices = flattenRpcResults(results)
@@ -158,7 +167,8 @@ async function getCabinetById (ctx, req) {
         CABINET_TAGS_QUERY
       ]
     },
-    fields: CABINET_DEVICE_FIELDS
+    fields: CABINET_DEVICE_FIELDS,
+    status: 1
   })
 
   const devices = flattenRpcResults(results)

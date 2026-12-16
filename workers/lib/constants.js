@@ -666,6 +666,20 @@ const CABINET_DEVICE_FIELDS = {
   'last.snap.stats': 1
 }
 
+const CABINET_LIST_FIELDS = {
+  id: 1,
+  type: 1,
+  code: 1,
+  tags: 1,
+  rack: 1,
+  info: 1,
+  comments: 1,
+  'last.alerts': 1,
+  'last.snap.stats.status': 1,
+  'last.snap.stats.power_w': 1,
+  'last.snap.stats.temp_c': 1
+}
+
 // Cooling system field projections by type/view
 const COOLING_SYSTEM_PROJECTIONS = {
   base: { id: 1, code: 1, type: 1, tags: 1, rack: 1 },
@@ -1705,6 +1719,7 @@ module.exports = {
   DEVICE_LIST_FIELDS,
   CONTAINER_LIST_FIELDS,
   CABINET_DEVICE_FIELDS,
+  CABINET_LIST_FIELDS,
   MINER_FIELD_MAP,
   MINER_PROJECTION_MAP,
   MINER_SEARCH_FIELDS,

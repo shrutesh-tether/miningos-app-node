@@ -471,3 +471,68 @@ test('getCabinetById - not found', async (t) => {
   }
   t.pass()
 })
+
+test('device lists request snapshots from the ork', async (t) => {
+  const payloads = []
+  const mockCtx = createMockCtxWithOrks(
+    [{ rpcPublicKey: 'key1' }],
+    async (key, method, payload) => {
+      payloads.push(payload)
+      return [{ id: 'd1', type: 'powermeter-x', info: { pos: 'lv1_lv1' } }]
+    }
+  )
+
+  await getContainers(mockCtx, { query: {} })
+  await getCabinets(mockCtx, { query: {} })
+  await getCabinetById(mockCtx, { params: { id: 'lv1' }, query: {} })
+
+  t.is(payloads.length, 3, 'should call the ork once per list')
+  t.alike(payloads.map(payload => payload.status), [1, 1, 1], 'should ask racks to include last')
+  t.pass()
+})
+
+test('getCabinets - projects only the snapshot leaves the list reads', async (t) => {
+  const payloads = []
+  const mockCtx = createMockCtxWithOrks(
+    [{ rpcPublicKey: 'key1' }],
+    async (key, method, payload) => {
+      payloads.push(payload)
+      return []
+    }
+  )
+
+  await getCabinets(mockCtx, { query: {} })
+  await getCabinets(mockCtx, { query: { filter: '{"last.snap.stats.voltage_v":{"$gt":200}}' } })
+  await getCabinetById(mockCtx, { params: { id: 'lv1' }, query: {} }).catch(() => {})
+
+  const [list, filtered, detail] = payloads.map(payload => payload.fields)
+  t.is(list['last.snap.stats.power_w'], 1, 'should project power')
+  t.is(list['last.snap.stats.temp_c'], 1, 'should project temperature')
+  t.is(list['last.alerts'], 1, 'should project alerts')
+  t.absent('last.snap.stats' in list, 'should not project the whole stats subtree')
+  t.is(filtered['last.snap.stats.voltage_v'], 1, 'should project the paths a filter reads')
+  t.absent('last.snap.stats.voltage_v' in list, 'should not keep filter paths between requests')
+  t.is(detail['last.snap.stats'], 1, 'should keep full stats for a single cabinet')
+  t.pass()
+})
+
+test('getCabinets - filters and returns narrowed snapshots', async (t) => {
+  const mockCtx = createMockCtxWithOrks(
+    [{ rpcPublicKey: 'key1' }],
+    async () => [
+      { id: 'd1', type: 'powermeter-x', info: { pos: 'lv1_lv1' }, last: { alerts: [{ name: 'a1' }], snap: { stats: { power_w: 1200 } } } },
+      { id: 'd2', type: 'sensor-temp-x', info: { pos: 'lv1_lv1' }, last: { snap: { stats: { temp_c: 41 } } } },
+      { id: 'd3', type: 'powermeter-x', info: { pos: 'lv2_lv2' }, last: { snap: { stats: { power_w: 300 } } } }
+    ]
+  )
+
+  const result = await getCabinets(mockCtx, {
+    query: { filter: '{"info.pos":"lv1_lv1"}' }
+  })
+  t.is(result.total, 1, 'should filter on device fields')
+  const [cabinet] = result.cabinets
+  t.is(cabinet.rootPowerMeter.last.snap.stats.power_w, 1200, 'should carry root power')
+  t.is(cabinet.rootTempSensor.last.snap.stats.temp_c, 41, 'should carry root temperature')
+  t.is(cabinet.alerts.length, 1, 'should carry device alerts')
+  t.pass()
+})
