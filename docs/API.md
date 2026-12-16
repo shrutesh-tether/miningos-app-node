@@ -1143,6 +1143,65 @@ curl -H "Authorization:Bearer TOKEN" \
 
 ---
 
+### Pools Endpoints
+
+#### `GET /auth/pools`
+
+**List the site's pool accounts with their latest stats**
+
+**Auth Required:** Yes (`revenue` permission)  
+**Query Parameters:**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `query` | JSON string | No | MongoDB-style filter |
+| `search` | string | No | Case-insensitive match on `name`, `account` and `pool` (max 200 characters) |
+| `sort` | JSON string | No | Sort order, e.g. `{"hashrate":-1}` |
+| `fields` | JSON string | No | Field projection |
+| `offset` | integer | No | Pagination offset (default 0) |
+| `limit` | integer | No | Page size (default 100, minimum 1, values above 200 are clamped to 200) |
+| `overwriteCache` | boolean | No | Bypass cache |
+
+A request without `offset` and `limit` returns the first 100 pools, not the whole list. Check `hasMore` and page with `offset` when a site has more.
+
+`total` is the number of pools matching `query` and `search`. `summary` always covers every pool on the site, whatever the filter or page.
+
+**Example:**
+```bash
+curl -H "Authorization:Bearer TOKEN" \
+  "http://localhost:3000/auth/pools?search=ocean&offset=0&limit=25"
+```
+
+**Response:**
+```json
+{
+  "pools": [
+    {
+      "name": "bc1qexample",
+      "pool": "ocean",
+      "account": "bc1qexample",
+      "status": "active",
+      "hashrate": 611000000000,
+      "workerCount": 1332,
+      "activeWorkerCount": 1318,
+      "balance": 0.0123
+    }
+  ],
+  "summary": {
+    "poolCount": 3,
+    "totalHashrate": 611000000000,
+    "totalWorkers": 1332,
+    "totalBalance": 0.0123
+  },
+  "total": 1,
+  "offset": 0,
+  "limit": 25,
+  "hasMore": false
+}
+```
+
+---
+
 ### Energy Consumption Endpoints
 
 Hourly consumption comes from two places and is served combined. Hours entered by operators (manual entry or CSV import) are stored on the DCS worker; hours read automatically from the container are stored on the consumption worker (rack type `consumption-*`, ext data key `consumption-1h`). For each hour, every value that was entered by hand is served as entered, and a value that was never entered, or was cleared with `null`, is taken from the automatic reading when there is one. Automatic readings are never written to the manual store, so a later sync cannot overwrite an entered value. A site without a consumption worker, or a failed automatic read, serves the manual hours alone.
