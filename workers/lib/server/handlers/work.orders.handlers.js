@@ -24,35 +24,19 @@ const {
   assertWorkOrderUnlocked,
   withLockFields,
   assertActionApplied,
-  assertActionsExecuted
+  assertActionsExecuted,
+  resolveThingByIdentifier,
+  isMiner,
+  isPartAttachedToMiner
 } = require('../lib/work.orders')
 const { changeWorkOrderPart } = require('./work.order.part.handlers')
 const { clearRepairDashboardCache } = require('../lib/repair.dashboard')
 const { getHbmConfig, resolveTankMove, assertPlacementsFree, seatOf, isHbmPart, isSeated, partKind } = require('../lib/hbm')
 
-async function _resolvePartByIdentifier (ctx, identifier) {
-  const results = await ctx.dataProxy.requestData('listThings', {
-    query: {
-      $or: [
-        { id: identifier },
-        { code: identifier },
-        { 'info.serialNum': identifier },
-        { 'info.macAddress': identifier }
-      ]
-    }
-  })
-  return flattenRpcResults(results).find(t => t?.type !== WORK_ORDER_THING_TYPE) || null
-}
-
 function _badRequest (code) {
   const err = new Error(code)
   err.statusCode = 400
   return err
-}
-
-function _isMiner (thing) {
-  const type = String(thing?.type || '')
-  return type === 'miner' || type.startsWith('miner-')
 }
 
 function _occupiesSocket (thing) {
@@ -88,9 +72,9 @@ async function _resolveReplacement (ctx, { type, deviceType, part, toLocation, i
   }
   if (!_occupiesSocket(part)) throw _badRequest('ERR_WO_REPLACEMENT_POSITION_UNKNOWN')
 
-  const replacement = await _resolvePartByIdentifier(ctx, identifier)
+  const replacement = await resolveThingByIdentifier(ctx, identifier)
   if (!replacement) throw _badRequest('ERR_WO_REPLACEMENT_NOT_FOUND')
-  if (!_isMiner(replacement)) throw _badRequest('ERR_WO_REPLACEMENT_DEVICE_TYPE_INVALID')
+  if (!isMiner(replacement)) throw _badRequest('ERR_WO_REPLACEMENT_DEVICE_TYPE_INVALID')
   if (movingIds.has(replacement.id)) throw _badRequest('ERR_WO_REPLACEMENT_IS_MOVING')
   if (usedIds.has(replacement.id)) throw _badRequest('ERR_WO_REPLACEMENT_DUPLICATE')
   if (replacement.info?.location === MINER_ROOM_LOCATION || _occupiesSocket(replacement)) {
@@ -211,7 +195,7 @@ async function createWorkOrder (ctx, req) {
   const info = { ...body, ...extraInfo, createdBy: voter, createdAt: Date.now() }
 
   if (WORK_ORDER_REPAIR_TYPES.includes(type)) {
-    const part = await _resolvePartByIdentifier(ctx, deviceIdentifier)
+    const part = await resolveThingByIdentifier(ctx, deviceIdentifier)
     if (!part) {
       const err = new Error('ERR_PART_NOT_FOUND')
       err.statusCode = 400
@@ -237,7 +221,7 @@ async function createWorkOrder (ctx, req) {
       assertActionApplied(partResults, 'ERR_PART_MOVE_PUSH_FAILED')
     }
   } else if (type === WORK_ORDER_TYPES.REGISTER) {
-    const part = await _resolvePartByIdentifier(ctx, deviceIdentifier)
+    const part = await resolveThingByIdentifier(ctx, deviceIdentifier)
     if (!part) {
       const err = new Error('ERR_PART_NOT_FOUND')
       err.statusCode = 400
@@ -253,7 +237,7 @@ async function createWorkOrder (ctx, req) {
       user: voter
     }]
   } else if (type === WORK_ORDER_TYPES.MOVE) {
-    const part = await _resolvePartByIdentifier(ctx, deviceIdentifier)
+    const part = await resolveThingByIdentifier(ctx, deviceIdentifier)
     if (!part) {
       const err = new Error('ERR_PART_NOT_FOUND')
       err.statusCode = 400
@@ -402,7 +386,7 @@ async function createWorkOrdersBatch (ctx, req) {
   const isMinerRepair = type === WORK_ORDER_TYPES.MICROBT_MINER
   const hasRepairMinerIdentifier = isMinerRepair && Boolean(extraInfo?.minerIdentifier)
   const minerToRepair = hasRepairMinerIdentifier
-    ? await _resolvePartByIdentifier(ctx, extraInfo.minerIdentifier)
+    ? await resolveThingByIdentifier(ctx, extraInfo.minerIdentifier)
     : null
   if (hasRepairMinerIdentifier && !minerToRepair) throw _badRequest('ERR_PART_NOT_FOUND')
 
@@ -430,7 +414,7 @@ async function createWorkOrdersBatch (ctx, req) {
 
   const resolved = []
   for (const device of devices) {
-    const part = await _resolvePartByIdentifier(ctx, device.deviceIdentifier)
+    const part = await resolveThingByIdentifier(ctx, device.deviceIdentifier)
     if (!part) {
       const err = new Error('ERR_PART_NOT_FOUND')
       err.statusCode = 400
@@ -550,16 +534,6 @@ async function _appendWorkOrderNote (ctx, req, woId, text) {
   }, (res, arr) => { arr.push(res) })
 }
 
-// The attach flow stamps parentDeviceId with the WO's raw miner identifier,
-// which is not always the thing id — the code and serial written alongside it
-// identify the miner just as reliably.
-function _isPartAttachedToMiner (part, miner) {
-  const info = part.info || {}
-  if (info.parentDeviceId === miner.id) return true
-  if (miner.code && info.parentDeviceCode === miner.code) return true
-  return Boolean(miner.info?.serialNum && info.parentDeviceSN === miner.info.serialNum)
-}
-
 async function _pushMinerMacAddress (ctx, req, miner, macAddress, woId) {
   const results = await submitWorkOrderAction(ctx, req, 'updateThing', {
     id: miner.id,
@@ -623,11 +597,11 @@ async function _syncMinerMacAddress (ctx, req, woId, partsMoves) {
   const wo = await _loadWorkOrderByIdOrCode(ctx, woId)
   if (!wo?.info?.minerIdentifier) return
 
-  const miner = await _resolvePartByIdentifier(ctx, wo.info.minerIdentifier)
-  if (!miner || !_isMiner(miner)) return
+  const miner = await resolveThingByIdentifier(ctx, wo.info.minerIdentifier)
+  if (!miner || !isMiner(miner)) return
 
-  const part = await _resolvePartByIdentifier(ctx, replacement.partId)
-  if (!part || !_isPartAttachedToMiner(part, miner)) return
+  const part = await resolveThingByIdentifier(ctx, replacement.partId)
+  if (!part || !isPartAttachedToMiner(part, miner)) return
 
   const macAddress = _formatMacAddress(part.info?.macAddress)
   if (!macAddress || macAddress === _formatMacAddress(miner.info?.macAddress)) return
@@ -769,7 +743,7 @@ function _buildWorkOrderQuery (qs) {
 }
 
 async function _serialNumClause (ctx, serialNum) {
-  const part = await _resolvePartByIdentifier(ctx, serialNum)
+  const part = await resolveThingByIdentifier(ctx, serialNum)
   return {
     $or: [
       { 'info.deviceIdentifier': { $in: [...new Set([serialNum, part?.id, part?.code, part?.info?.serialNum, part?.info?.macAddress].filter(Boolean))] } },
@@ -810,7 +784,7 @@ async function getWorkOrder (ctx, req) {
   // resolve the code here to keep the detail response uniform for the UI.
   const identifier = wo.info?.minerIdentifier ?? wo.info?.deviceIdentifier
   if (!wo.info?.deviceCode && identifier) {
-    const part = await _resolvePartByIdentifier(ctx, identifier).catch(() => null)
+    const part = await resolveThingByIdentifier(ctx, identifier).catch(() => null)
     if (part?.code) wo.info.deviceCode = part.code
   }
   return withLockFields(wo)

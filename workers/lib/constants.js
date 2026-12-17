@@ -370,6 +370,7 @@ const ENDPOINTS = {
   WORK_ORDER_LOCK: '/auth/work-orders/:id/lock',
   WORK_ORDER_UNLOCK: '/auth/work-orders/:id/unlock',
   WORK_ORDER_REPLACE_PART: '/auth/work-orders/:id/replace-part',
+  WORK_ORDER_DEVICE_INFO: '/auth/work-orders/:id/device-info',
   WORK_ORDER_REPAIR_DASHBOARD: '/auth/work-orders/repair-dashboard',
   WORK_ORDER_CONFIRMED_ISSUES: '/auth/work-orders/confirmed-issues',
   // Spare Part endpoints

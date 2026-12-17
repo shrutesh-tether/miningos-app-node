@@ -31,6 +31,41 @@ async function loadWorkOrder (ctx, id) {
   return flattenRpcResults(results)[0] || null
 }
 
+async function resolveThingByIdentifier (ctx, identifier) {
+  const results = await ctx.dataProxy.requestData('listThings', {
+    query: {
+      $or: [
+        { id: identifier },
+        { code: identifier },
+        { 'info.serialNum': identifier },
+        { 'info.macAddress': identifier }
+      ]
+    }
+  })
+  return flattenRpcResults(results).find(t => t?.type !== WORK_ORDER_THING_TYPE) || null
+}
+
+function isMiner (thing) {
+  const type = String(thing?.type || '')
+  return type === 'miner' || type.startsWith('miner-')
+}
+
+// The attach flow stamps parentDeviceId with the WO's raw miner identifier,
+// which is not always the thing id — the code and serial written alongside it
+// identify the miner just as reliably.
+function isPartAttachedToMiner (part, miner) {
+  const info = part.info || {}
+  if (info.parentDeviceId === miner.id) return true
+  if (miner.code && info.parentDeviceCode === miner.code) return true
+  return Boolean(miner.info?.serialNum && info.parentDeviceSN === miner.info.serialNum)
+}
+
+// Every repair WO records its subject part as the diagnosis move on create.
+function diagnosisPartId (wo) {
+  const moves = Array.isArray(wo?.info?.partsMoves) ? wo.info.partsMoves : []
+  return moves.find(move => move?.role === 'diagnosis' && move.partId)?.partId ?? null
+}
+
 // The WO rack rejects every write on a locked WO, but WO writes are queued
 // actions, so its refusal only shows up after the request returns. Checking
 // here answers the caller up front and stops multi-step flows (part moves
@@ -174,6 +209,10 @@ async function withWorkOrderBusy (ctx, woId, errCode, run) {
 module.exports = {
   getWorkOrderRackId,
   loadWorkOrder,
+  resolveThingByIdentifier,
+  isMiner,
+  isPartAttachedToMiner,
+  diagnosisPartId,
   assertWorkOrderUnlocked,
   withLockFields,
   submitWorkOrderAction,

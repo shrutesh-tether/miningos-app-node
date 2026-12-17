@@ -28,6 +28,7 @@ const {
   getConfirmedIssues
 } = require('../handlers/work.orders.handlers')
 const { replaceWorkOrderPart } = require('../handlers/work.order.replace.handlers')
+const { editWorkOrderDeviceInfo } = require('../handlers/work.order.device.handlers')
 const { getRepairDashboardRoute } = require('../handlers/repair.dashboard.handlers')
 const { createAuthRoute, createCachedAuthRoute, rejectTimezone } = require('../lib/routeHelpers')
 const { stableJsonString } = require('../../utils')
@@ -136,6 +137,12 @@ module.exports = (ctx) => [
     url: ENDPOINTS.WORK_ORDER_REPLACE_PART,
     schema: schemas.replacePart,
     ...createAuthRoute(ctx, replaceWorkOrderPart, [AUTH_PERMISSIONS.WORK_ORDER])
+  },
+  {
+    method: HTTP_METHODS.POST,
+    url: ENDPOINTS.WORK_ORDER_DEVICE_INFO,
+    schema: schemas.deviceInfo,
+    ...createAuthRoute(ctx, editWorkOrderDeviceInfo, [AUTH_PERMISSIONS.WORK_ORDER])
   },
   {
     method: HTTP_METHODS.POST,

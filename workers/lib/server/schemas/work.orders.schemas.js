@@ -230,6 +230,33 @@ const replacePart = {
   }
 }
 
+const deviceInfo = {
+  params: byId.params,
+  body: {
+    type: 'object',
+    additionalProperties: false,
+    minProperties: 1,
+    properties: {
+      serialNumber: { type: 'string', minLength: 1, maxLength: 200 },
+      model: { type: 'string', minLength: 1, maxLength: 100 },
+      parts: {
+        type: 'array',
+        maxItems: 50,
+        items: {
+          type: 'object',
+          required: ['id', 'macOrSn', 'model'],
+          additionalProperties: false,
+          properties: {
+            id: { type: 'string', minLength: 1, maxLength: 200 },
+            macOrSn: { type: 'string', minLength: 1, maxLength: 200 },
+            model: { type: 'string', minLength: 1, maxLength: 100 }
+          }
+        }
+      }
+    }
+  }
+}
+
 const assign = {
   params: byId.params,
   body: {
@@ -321,4 +348,4 @@ const repairDashboard = {
   }
 }
 
-module.exports = { repairDashboard, create, createBatch, list, byId, update, close, cancel, reopen, replacePart, assign, lock, audit, log, notesAppend, notesList, export: exportRoute, exportRma, exportBulk }
+module.exports = { repairDashboard, create, createBatch, list, byId, update, close, cancel, reopen, replacePart, deviceInfo, assign, lock, audit, log, notesAppend, notesList, export: exportRoute, exportRma, exportBulk }

@@ -9,7 +9,7 @@ const {
   IN_OPERATION_STATUS,
   FAULTY_STATUS
 } = require('../../constants')
-const { assertWorkOrderUnlocked, updateThingConfirmed, repairBatchActionUID, withWorkOrderBusy } = require('../lib/work.orders')
+const { assertWorkOrderUnlocked, updateThingConfirmed, repairBatchActionUID, withWorkOrderBusy, diagnosisPartId } = require('../lib/work.orders')
 const { getHbmConfig, partKind, seatOf, isSeated, isAttached, assertSeatFits } = require('../lib/hbm')
 
 const PARENT_LINK_FIELDS = ['parentDeviceId', 'parentDeviceCode', 'parentDeviceSN']
@@ -27,11 +27,6 @@ async function _loadThing (ctx, query) {
 
 const _loadWorkOrder = (ctx, id) => _loadThing(ctx, { id, type: WORK_ORDER_THING_TYPE })
 const _loadPart = (ctx, id) => _loadThing(ctx, { id, type: { $ne: WORK_ORDER_THING_TYPE } })
-
-function _workOrderPartId (wo) {
-  const moves = Array.isArray(wo.info?.partsMoves) ? wo.info.partsMoves : []
-  return moves.find(move => move?.role === 'diagnosis' && move.partId)?.partId ?? null
-}
 
 async function _recordSwap (ctx, req, wo, outMove, replacementMove) {
   const latest = await _loadWorkOrder(ctx, wo.id)
@@ -114,7 +109,7 @@ async function _replace (ctx, req, { woId, replacementPartId, toLocation, reason
   if (!MINER_LOCATIONS.includes(toLocation)) throw _fail('ERR_INVALID_LOCATION')
   if (toLocation === hbm.location) throw _fail('ERR_WO_HBM_OUT_LOCATION_INVALID')
 
-  const outPartId = _workOrderPartId(wo)
+  const outPartId = diagnosisPartId(wo)
   const outPart = outPartId ? await _loadPart(ctx, outPartId) : null
   if (!outPart) throw _fail('ERR_PART_NOT_FOUND')
   if (replacementPartId === outPart.id) throw _fail('ERR_REPLACES_PART_SELF')

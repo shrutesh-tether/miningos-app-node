@@ -12,7 +12,8 @@ const {
   getWorkOrderRackId,
   assertWorkOrderUnlocked,
   updateThingConfirmed,
-  withWorkOrderBusy
+  withWorkOrderBusy,
+  diagnosisPartId
 } = require('../lib/work.orders')
 const { getHbmConfig, partKind, seatOf, isSeated, isHbmPart } = require('../lib/hbm')
 
@@ -37,7 +38,6 @@ const _loadWorkOrder = async (ctx, id) => (await _listThings(ctx, { id, type: WO
 const _loadPart = async (ctx, id) => (await _listThings(ctx, { id, type: { $ne: WORK_ORDER_THING_TYPE } }))[0] || null
 
 const _movesOf = (wo) => (Array.isArray(wo.info?.partsMoves) ? wo.info.partsMoves : [])
-const _diagnosisOf = (wo) => _movesOf(wo).find(move => move?.role === 'diagnosis' && move.partId) || null
 
 async function _resolveNewPart (ctx, identifier, deviceType, currentId) {
   const things = (await _listThings(ctx, {
@@ -93,7 +93,7 @@ async function _plan (ctx, req, info) {
   const wo = await _loadWorkOrder(ctx, req.params.id)
   if (wo?.info?.type !== WORK_ORDER_TYPES.HBM) return null
 
-  const currentId = _diagnosisOf(wo)?.partId ?? null
+  const currentId = diagnosisPartId(wo)
   if (info.deviceIdentifier === undefined || info.deviceIdentifier === wo.info.deviceIdentifier) {
     if (info.deviceType === undefined) return null
     const current = currentId ? await _loadPart(ctx, currentId) : null
